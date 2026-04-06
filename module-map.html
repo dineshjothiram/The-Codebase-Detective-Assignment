@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>encode/httpx — Module Dependency Map</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1117; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+  header {
+    padding: 16px 24px;
+    border-bottom: 1px solid #2d3748;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header h1 { font-size: 18px; color: #90cdf4; font-weight: 500; }
+  header p  { font-size: 12px; color: #718096; }
+
+  #controls {
+    display: flex;
+    gap: 8px;
+    padding: 10px 24px;
+    background: #161b27;
+    border-bottom: 1px solid #2d3748;
+    flex-wrap: wrap;
+  }
+  .filter-btn {
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid #4a5568;
+    background: transparent;
+    color: #a0aec0;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .filter-btn:hover { border-color: #90cdf4; color: #90cdf4; }
+  .filter-btn.active { background: #2b6cb0; border-color: #63b3ed; color: #fff; }
+
+  #chart { width: 100%; height: calc(100vh - 130px); }
+
+  .node circle {
+    cursor: pointer;
+    transition: r .15s, opacity .15s;
+    stroke-width: 2;
+  }
+  .node circle:hover { opacity: 0.85; }
+  .node text {
+    font-size: 10px;
+    fill: #cbd5e0;
+    pointer-events: none;
+    text-anchor: middle;
+  }
+  .node.dimmed circle { opacity: 0.15; }
+  .node.dimmed text  { opacity: 0.15; }
+  .node.highlighted circle { stroke-width: 3; }
+
+  .link {
+    stroke-opacity: 0.5;
+    stroke-width: 1.5;
+    fill: none;
+  }
+  .link.dimmed { stroke-opacity: 0.05; }
+  .link.highlighted { stroke-opacity: 1; stroke-width: 2.5; }
+
+  #tooltip {
+    position: fixed;
+    background: #1a202c;
+    border: 1px solid #4a5568;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .1s;
+    max-width: 280px;
+    z-index: 100;
+  }
+  #tooltip strong { color: #90cdf4; display: block; margin-bottom: 4px; font-size: 13px; }
+  #tooltip .lines { color: #68d391; font-size: 11px; margin-bottom: 4px; }
+  #tooltip .desc  { color: #a0aec0; line-height: 1.5; }
+  #tooltip .deps  { margin-top: 6px; color: #f6ad55; font-size: 11px; }
+
+  #info-panel {
+    position: fixed;
+    right: 16px;
+    top: 140px;
+    width: 220px;
+    background: #161b27;
+    border: 1px solid #2d3748;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 12px;
+  }
+  #info-panel h3 { color: #90cdf4; font-size: 13px; margin-bottom: 10px; font-weight: 500; }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #a0aec0; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .legend-note { margin-top: 12px; color: #718096; font-size: 11px; line-height: 1.5; border-top: 1px solid #2d3748; padding-top: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>encode/httpx — Module Dependency Map</h1>
+    <p>Interactive graph · Hover to inspect · Click to highlight dependencies · Drag to reposition</p>
+  </div>
+</header>
+
+<div id="controls">
+  <span style="font-size:12px;color:#718096;padding:4px 4px 4px 0">Filter:</span>
+  <button class="filter-btn active" data-group="all">All</button>
+  <button class="filter-btn" data-group="public">Public API</button>
+  <button class="filter-btn" data-group="core">Core</button>
+  <button class="filter-btn" data-group="transport">Transports</button>
+  <button class="filter-btn" data-group="util">Utilities</button>
+  <button class="filter-btn" data-group="external">External</button>
+</div>
+
+<svg id="chart"></svg>
+
+<div id="tooltip"></div>
+
+<div id="info-panel">
+  <h3>Module Groups</h3>
+  <div class="legend-item"><div class="legend-dot" style="background:#63b3ed"></div>Public API</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#68d391"></div>Core logic</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f6ad55"></div>Transports</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#b794f4"></div>Utilities</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#fc8181"></div>External</div>
+  <div class="legend-note">
+    Node size = lines of code<br>
+    Click a node to highlight its direct dependencies
+  </div>
+</div>
+
+<script>
+const GROUPS = {
+  public:    "#63b3ed",
+  core:      "#68d391",
+  transport: "#f6ad55",
+  util:      "#b794f4",
+  external:  "#fc8181"
+};
+
+const nodes = [
+  { id: "_api",             label: "_api.py",            group: "public",    lines: 438,  desc: "Top-level convenience functions: get(), post(), request(), stream(). Entry point for one-shot requests." },
+  { id: "_client",          label: "_client.py",         group: "core",      lines: 2019, desc: "Core orchestration: Client (sync) and AsyncClient (async) share BaseClient. Handles auth loop, redirect loop, event hooks." },
+  { id: "_models",          label: "_models.py",         group: "core",      lines: 1277, desc: "Value objects: Request, Response, Headers, Cookies. Immutable after construction." },
+  { id: "_auth",            label: "_auth.py",           group: "core",      lines: 348,  desc: "Auth protocol: BasicAuth, DigestAuth, FunctionAuth. Generator-based — yield request, receive response." },
+  { id: "_config",          label: "_config.py",         group: "core",      lines: 248,  desc: "Config objects: Timeout, Limits, Proxy, SSL. Validated at construction time." },
+  { id: "_content",         label: "_content.py",        group: "core",      lines: 240,  desc: "Request body encoding: bytes, str, JSON, form data, multipart files, iterators." },
+  { id: "_decoders",        label: "_decoders.py",       group: "core",      lines: 393,  desc: "Response body decoders: gzip, brotli, deflate, identity. Handles stacked encodings." },
+  { id: "_exceptions",      label: "_exceptions.py",     group: "core",      lines: 377,  desc: "Full exception hierarchy. Maps httpcore exceptions to httpx equivalents via HTTPCORE_EXC_MAP." },
+  { id: "_urls",            label: "_urls.py",           group: "core",      lines: 641,  desc: "URL class and QueryParams. Immutable URL manipulation: copy_with(), join(), is_relative_url." },
+  { id: "_main",            label: "_main.py",           group: "core",      lines: 506,  desc: "CLI: python -m httpx. Rich terminal output for HTTP requests. Uses Click." },
+  { id: "_urlparse",        label: "_urlparse.py",       group: "util",      lines: 527,  desc: "Low-level RFC 3986 URL parser. No stdlib dependencies. Returns raw component bytes." },
+  { id: "_utils",           label: "_utils.py",          group: "util",      lines: 242,  desc: "URLPattern matcher, logging helpers, file utilities." },
+  { id: "_types",           label: "_types.py",          group: "util",      lines: 114,  desc: "Type aliases: AuthTypes, HeaderTypes, CookieTypes etc. Used throughout for annotation." },
+  { id: "_multipart",       label: "_multipart.py",      group: "util",      lines: 300,  desc: "Multipart form encoding. Handles file tuples: (filename, content, content-type)." },
+  { id: "_status_codes",    label: "_status_codes.py",   group: "util",      lines: 162,  desc: "HTTP status code enum with attribute access: codes.NOT_FOUND, codes.OK." },
+  { id: "t_base",           label: "transports/base.py", group: "transport", lines: 86,   desc: "Abstract base: BaseTransport.handle_request() and AsyncBaseTransport.handle_request(). 86 lines total." },
+  { id: "t_default",        label: "transports/default.py", group: "transport", lines: 406, desc: "HTTPTransport + AsyncHTTPTransport. Bridges httpx request/response to httpcore. Contains HTTPCORE_EXC_MAP." },
+  { id: "t_asgi",           label: "transports/asgi.py", group: "transport", lines: 187,  desc: "ASGITransport: test ASGI apps (FastAPI/Starlette) without a real server. raise_app_exceptions flag." },
+  { id: "t_wsgi",           label: "transports/wsgi.py", group: "transport", lines: 149,  desc: "WSGITransport: test WSGI apps (Flask/Django) without a real server." },
+  { id: "t_mock",           label: "transports/mock.py", group: "transport", lines: 43,   desc: "MockTransport: returns pre-configured responses for unit tests. Minimal 43 lines." },
+  { id: "httpcore",         label: "httpcore (ext)",     group: "external",  lines: 0,    desc: "External package. Manages connection pools, TLS, HTTP/1.1 + HTTP/2, keep-alive. The actual I/O layer." },
+  { id: "anyio",            label: "anyio (ext)",        group: "external",  lines: 0,    desc: "External: async backend abstraction. Supports asyncio and trio. Used in AsyncClient." },
+];
+
+const links = [
+  { source: "_api",      target: "_client" },
+  { source: "_client",   target: "_models" },
+  { source: "_client",   target: "_auth" },
+  { source: "_client",   target: "_config" },
+  { source: "_client",   target: "_exceptions" },
+  { source: "_client",   target: "_urls" },
+  { source: "_client",   target: "_types" },
+  { source: "_client",   target: "t_base" },
+  { source: "_client",   target: "t_default" },
+  { source: "_client",   target: "anyio" },
+  { source: "_models",   target: "_content" },
+  { source: "_models",   target: "_decoders" },
+  { source: "_models",   target: "_urls" },
+  { source: "_models",   target: "_multipart" },
+  { source: "_models",   target: "_status_codes" },
+  { source: "_urls",     target: "_urlparse" },
+  { source: "_content",  target: "_multipart" },
+  { source: "t_default", target: "t_base" },
+  { source: "t_default", target: "httpcore" },
+  { source: "t_asgi",    target: "t_base" },
+  { source: "t_wsgi",    target: "t_base" },
+  { source: "t_mock",    target: "t_base" },
+  { source: "_auth",     target: "_models" },
+  { source: "_auth",     target: "_utils" },
+  { source: "_main",     target: "_client" },
+  { source: "_main",     target: "_models" },
+];
+
+const svg    = d3.select("#chart");
+const w      = () => svg.node().clientWidth;
+const h      = () => svg.node().clientHeight;
+
+svg.append("defs").append("marker")
+  .attr("id", "arrowhead")
+  .attr("viewBox", "0 0 10 10")
+  .attr("refX", 22).attr("refY", 5)
+  .attr("markerWidth", 5).attr("markerHeight", 5)
+  .attr("orient", "auto-start-reverse")
+  .append("path").attr("d", "M0,1 L9,5 L0,9").attr("fill", "#4a5568");
+
+const g = svg.append("g");
+
+svg.call(d3.zoom().scaleExtent([0.3, 3]).on("zoom", e => g.attr("transform", e.transform)));
+
+const radius = d => d.lines ? Math.max(12, Math.sqrt(d.lines) / 2.8) : 14;
+
+const sim = d3.forceSimulation(nodes)
+  .force("link",   d3.forceLink(links).id(d => d.id).distance(130))
+  .force("charge", d3.forceManyBody().strength(-500))
+  .force("center", d3.forceCenter(w() / 2, h() / 2))
+  .force("collide", d3.forceCollide().radius(d => radius(d) + 18));
+
+const linkSel = g.append("g")
+  .selectAll("line").data(links).join("line")
+  .attr("class", "link")
+  .attr("stroke", "#4a5568")
+  .attr("marker-end", "url(#arrowhead)");
+
+const nodeSel = g.append("g")
+  .selectAll("g").data(nodes).join("g")
+  .attr("class", "node")
+  .call(d3.drag()
+    .on("start", (e, d) => { if (!e.active) sim.alphaTarget(.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag",  (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on("end",   (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+nodeSel.append("circle")
+  .attr("r", d => radius(d))
+  .attr("fill", d => GROUPS[d.group])
+  .attr("stroke", d => d3.color(GROUPS[d.group]).darker(1.2))
+  .attr("stroke-width", 2);
+
+nodeSel.append("text")
+  .attr("dy", d => radius(d) + 13)
+  .text(d => d.label);
+
+// Tooltip
+const tip = d3.select("#tooltip");
+nodeSel
+  .on("mouseover", (e, d) => {
+    const outLinks = links.filter(l => (l.source.id || l.source) === d.id).map(l => l.target.id || l.target);
+    const inLinks  = links.filter(l => (l.target.id || l.target) === d.id).map(l => l.source.id || l.source);
+    tip.style("opacity", 1).html(`
+      <strong>${d.label}</strong>
+      ${d.lines ? `<div class="lines">${d.lines.toLocaleString()} lines</div>` : ""}
+      <div class="desc">${d.desc}</div>
+      ${outLinks.length ? `<div class="deps">imports → ${outLinks.join(", ")}</div>` : ""}
+      ${inLinks.length  ? `<div class="deps" style="color:#fc8181">imported by ← ${inLinks.join(", ")}</div>` : ""}
+    `);
+  })
+  .on("mousemove", e => tip.style("left", (e.clientX + 14) + "px").style("top", (e.clientY - 10) + "px"))
+  .on("mouseout",  () => tip.style("opacity", 0));
+
+// Click to highlight
+let highlighted = null;
+nodeSel.on("click", (e, d) => {
+  if (highlighted === d.id) {
+    highlighted = null;
+    nodeSel.classed("dimmed highlighted", false);
+    linkSel.classed("dimmed highlighted", false);
+    return;
+  }
+  highlighted = d.id;
+  const connected = new Set([d.id]);
+  links.forEach(l => {
+    const s = l.source.id || l.source, t = l.target.id || l.target;
+    if (s === d.id || t === d.id) { connected.add(s); connected.add(t); }
+  });
+  nodeSel
+    .classed("dimmed", n => !connected.has(n.id))
+    .classed("highlighted", n => n.id === d.id);
+  linkSel.classed("dimmed", l => {
+    const s = l.source.id || l.source, t = l.target.id || l.target;
+    return !(s === d.id || t === d.id);
+  }).classed("highlighted", l => {
+    const s = l.source.id || l.source, t = l.target.id || l.target;
+    return s === d.id || t === d.id;
+  });
+});
+
+// Filter buttons
+d3.selectAll(".filter-btn").on("click", function() {
+  d3.selectAll(".filter-btn").classed("active", false);
+  d3.select(this).classed("active", true);
+  const group = this.dataset.group;
+  if (group === "all") {
+    nodeSel.classed("dimmed", false);
+    linkSel.classed("dimmed", false);
+  } else {
+    nodeSel.classed("dimmed", n => n.group !== group);
+    linkSel.classed("dimmed", l => {
+      const sGroup = nodes.find(n => n.id === (l.source.id || l.source))?.group;
+      const tGroup = nodes.find(n => n.id === (l.target.id || l.target))?.group;
+      return sGroup !== group && tGroup !== group;
+    });
+  }
+  highlighted = null;
+});
+
+sim.on("tick", () => {
+  linkSel
+    .attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+    .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+  nodeSel.attr("transform", d => `translate(${d.x},${d.y})`);
+});
+
+window.addEventListener("resize", () => sim.force("center", d3.forceCenter(w()/2, h()/2)).alpha(.1).restart());
+</script>
+</body>
+</html>
